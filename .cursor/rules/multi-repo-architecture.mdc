@@ -1,0 +1,240 @@
+---
+description: Guidelines for multi-repository architecture with shared types
+alwaysApply: false
+---
+
+# Multi-Repository Architecture
+
+## Repository Structure
+
+The Campfire project consists of three interconnected repositories:
+
+- **`campfire/`** - React Native mobile app (Expo) - Main user-facing application
+- **`campfire-admin/`** - Next.js web admin interface - Administrative dashboard and analytics
+- **`campfire-shared/`** - Shared types and documentation - Common type definitions and schemas
+
+## Database Management Responsibilities
+
+### **Admin App (`campfire-admin`) - Primary Database Management**
+- **User management** - Create, update, delete **multiple users** (admin operations)
+- **Question management** - Create, update, delete questions
+- **Analytics** - View reports and insights
+- **System administration** - Manage app settings
+- **Admin-specific migrations** - Schema changes for admin features
+- **Full Supabase CLI access** - Complete database management capabilities
+
+### **Mobile App (`campfire`) - User-Focused Database Operations**
+- **User management** - Create, update and delete **a single user** (their own profile)
+- **User data** - Profile, preferences, responses
+- **Question responses** - Submit answers to daily questions
+- **Mobile-specific migrations** - Schema changes for mobile features
+- **Full Supabase CLI access** - For mobile-specific database operations
+- **Limited data access** - Via RLS policies (only own data)
+
+### **Shared Types (`campfire-shared`) - Type Generation Only**
+- **Type generation** - Generate TypeScript types from database schema
+- **Read-only access** - Only for schema introspection
+- **No database management** - No migrations or data operations
+- **Supabase CLI** - Only for `supabase gen types` commands
+
+## Type Sharing Rules
+
+### ✅ **Safe to Share (Common Types)**
+- User profile information (name, email, basic demographics)
+- Question and response structures
+- Basic database table schemas (public tables only)
+- API response formats
+- Common utility types
+
+### ❌ **Never Share (Repository-Specific Types)**
+- Admin-specific types (permissions, roles, admin users)
+- Mobile-specific types (push tokens, device info)
+- Sensitive database tables (admin_users, internal logs)
+- Authentication secrets or tokens
+- Internal API endpoints
+
+### 🔒 **Security Isolation Requirements**
+- Admin types must never be exposed to mobile app
+- Mobile types must never be exposed to admin app
+- Shared types must be audited for security implications
+- All shared types must be marked as safe for public consumption
+
+## Type Definition Standards
+
+### **Use TypeScript Interfaces (Not Types)**
+```typescript
+// ✅ GOOD: Use interfaces for consistency
+export interface User {
+  id: string
+  email: string
+  created_at: string
+  updated_at: string
+}
+
+// ❌ BAD: Avoid type aliases
+export type User = {
+  id: string
+  email: string
+}
+```
+
+### **Follow Naming Conventions**
+- Use PascalCase for interface names
+- Use snake_case for database field names
+- Use camelCase for API response fields
+- Prefix admin-specific interfaces with `Admin`
+- Prefix mobile-specific interfaces with `Mobile`
+
+### **Include Proper Documentation**
+```typescript
+/**
+ * Represents a user in the Campfire system
+ * @interface User
+ * @property {string} id - Unique user identifier
+ * @property {string} email - User's email address
+ * @property {string} created_at - ISO timestamp of account creation
+ * @property {string} updated_at - ISO timestamp of last update
+ */
+export interface User {
+  id: string
+  email: string
+  created_at: string
+  updated_at: string
+}
+```
+
+## Cross-Repository Development Patterns
+
+### **Adding New Shared Types**
+1. **Define in `campfire-shared/types/common/`**
+2. **Export from `campfire-shared/types/index.ts`**
+3. **Update documentation in `campfire-shared/docs/`**
+4. **Test integration in both repositories**
+5. **Verify security isolation**
+
+### **Repository-Specific Extensions**
+```typescript
+// In campfire-admin/src/types/index.ts
+import { User } from '@stephenrice1/shared-types'
+
+// Extend shared types for admin-specific needs
+export interface AdminUser extends User {
+  role: 'super_admin' | 'admin' | 'analyst'
+  permissions: string[]
+  last_login?: string
+}
+```
+
+### **Type Safety Validation**
+- Both repositories must build successfully with shared types
+- No admin types should be accessible from mobile app
+- No mobile types should be accessible from admin app
+- All shared types must pass security audit
+
+## Security Guidelines
+
+### **Type Security Checklist**
+- [ ] No admin-specific fields in shared types
+- [ ] No sensitive database tables in shared schemas
+- [ ] No authentication secrets in shared types
+- [ ] All shared types are safe for public consumption
+- [ ] Repository-specific types are properly isolated
+
+### **Documentation Security**
+- [ ] No sensitive information in shared documentation
+- [ ] No admin credentials or secrets in examples
+- [ ] No internal API endpoints in shared docs
+- [ ] All examples use safe, public data
+
+### **Build Security**
+- [ ] Shared package is marked as private
+- [ ] Only safe files are included in package distribution
+- [ ] TypeScript config excludes sensitive directories
+- [ ] No admin types in shared package exports
+
+## Integration Patterns
+
+### **Mobile App Integration**
+```typescript
+// campfire/src/types/index.ts
+import { User, Database, ApiResponse } from '@stephenrice1/shared-types'
+
+// Mobile-specific extensions
+export interface MobileUser extends User {
+  push_token?: string
+  last_active?: string
+}
+```
+
+### **Admin App Integration**
+```typescript
+// campfire-admin/src/types/index.ts
+import { User, Database, ApiResponse } from '@stephenrice1/shared-types'
+
+// Admin-specific extensions
+export interface AdminUser {
+  id: string
+  user_id: string
+  role: 'super_admin' | 'admin' | 'analyst'
+  permissions: string[]
+  created_at: string
+}
+```
+
+## Testing and Validation
+
+### **Type Safety Tests**
+```bash
+# Test mobile app can't access admin types
+cd campfire
+npm install
+npm run build
+# Should build successfully without admin types
+
+# Test admin app can access both common and admin types
+cd campfire-admin
+npm install
+npm run build
+# Should build successfully with both type sets
+
+# Test shared package only exports safe types
+cd campfire-shared
+npm run build
+ls dist/
+# Should only contain common/ directory
+```
+
+### **Security Validation**
+- Verify no admin types in mobile app bundle
+- Verify no mobile types in admin app bundle
+- Verify shared package contains only safe types
+- Verify documentation contains no sensitive information
+
+## Best Practices
+
+1. **Always use interfaces** for type definitions
+2. **Document all shared types** with JSDoc comments
+3. **Test integration** in both repositories
+4. **Audit security** before sharing new types
+5. **Keep shared types minimal** - only share what's truly common
+6. **Use repository-specific extensions** for specialized needs
+7. **Maintain backward compatibility** when updating shared types
+8. **Version shared types** for breaking changes
+
+## Common Pitfalls to Avoid
+
+- ❌ **Don't share admin types** with mobile app
+- ❌ **Don't include sensitive data** in shared types
+- ❌ **Don't use type aliases** instead of interfaces
+- ❌ **Don't forget security audits** for new shared types
+- ❌ **Don't break backward compatibility** without versioning
+- ❌ **Don't include internal APIs** in shared documentation
+
+## Database Management Common Mistakes
+
+- ❌ **Don't assume mobile app has limited database access** - It has full CLI access
+- ❌ **Don't assume admin app doesn't need CLI** - It's the primary database manager
+- ❌ **Don't confuse data access with management capabilities** - RLS controls data access, not CLI access
+- ❌ **Don't assume shared types needs full CLI** - Only needs type generation
+- ❌ **Don't assume mobile app can't create migrations** - It can create mobile-specific migrations
+- ❌ **Don't assume admin app only manages users** - It manages the entire database

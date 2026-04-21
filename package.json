@@ -1,0 +1,72 @@
+{
+  "name": "@stephenrice1/shared-types",
+  "version": "1.0.0",
+  "description": "Secure shared types for Campfire applications",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "private": false,
+  "files": [
+    "dist",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "build:clean": "npm run clean && npm run build",
+    "build:watch": "tsc --watch",
+    "dev": "tsc --watch",
+    "prepublishOnly": "npm run build:clean",
+    "version": "npm run build && git add dist/",
+    "version:patch": "npm version patch",
+    "version:minor": "npm version minor",
+    "version:major": "npm version major",
+    "changelog": "conventional-changelog -p angular -i CHANGELOG.md -s",
+    "changelog:all": "conventional-changelog -p angular -i CHANGELOG.md -s -r 0",
+    "generate:types": "node scripts/generate-types.js",
+    "preversion": "npm run generate:types && npm run build && npm run changelog",
+    "postversion": "git push && git push --tags",
+    "lint": "eslint . --fix",
+    "type-check": "tsc --noEmit",
+    "test": "echo \"No tests specified\" && exit 0",
+    "test:types": "npm run build && npm run type-check",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "eslint": "^8.57.0",
+    "@typescript-eslint/eslint-plugin": "^7.0.0",
+    "@typescript-eslint/parser": "^7.0.0",
+    "rimraf": "^5.0.0",
+    "conventional-changelog-cli": "^4.1.0",
+    "conventional-changelog-angular": "^8.0.0",
+    "dotenv": "^17.2.1"
+  },
+  "peerDependencies": {
+    "@supabase/supabase-js": "^2.49.4"
+  },
+  "keywords": [
+    "typescript",
+    "types",
+    "campfire",
+    "shared",
+    "mobile",
+    "admin"
+  ],
+  "author": "Campfire Team",
+  "license": "MIT",
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stephenrice1/campfire-shared.git"
+  },
+  "bugs": {
+    "url": "https://github.com/stephenrice1/campfire-shared/issues"
+  },
+  "homepage": "https://github.com/stephenrice1/campfire-shared#readme"
+}

@@ -1,0 +1,321 @@
+---
+description: Type sharing security guidelines and admin type isolation requirements
+alwaysApply: false
+---
+
+# Type Security Guidelines
+
+## Security Principles
+
+### **Principle of Least Privilege**
+- Each repository should only have access to types it actually needs
+- Mobile app should never see admin-specific types
+- Admin app should never expose admin types to mobile app
+- Shared types should contain only safe, public information
+
+### **Defense in Depth**
+- Multiple layers of security validation
+- Build-time type checking
+- Runtime security audits
+- Documentation security reviews
+
+## Type Classification System
+
+### **🟢 SAFE Types (Can be shared)**
+```typescript
+// ✅ User profile information
+export interface User {
+  id: string
+  email: string
+  first_name?: string
+  last_name?: string
+  created_at: string
+}
+
+// ✅ Public question data
+export interface Question {
+  id: string
+  question_text: string
+  question_type: 'single_select' | 'multi_select' | 'text'
+  created_at: string
+}
+
+// ✅ Basic API responses
+export interface ApiResponse<T> {
+  data: T
+  success: boolean
+  message?: string
+}
+```
+
+### **🔴 UNSAFE Types (Never share)**
+```typescript
+// ❌ Admin-specific types
+export interface AdminUser {
+  id: string
+  user_id: string
+  role: 'super_admin' | 'admin' | 'analyst'
+  permissions: string[]
+  secret_key?: string
+}
+
+// ❌ Authentication secrets
+export interface AuthToken {
+  access_token: string
+  refresh_token: string
+  expires_at: number
+}
+
+// ❌ Internal database tables
+export interface AdminLogs {
+  id: string
+  admin_id: string
+  action: string
+  ip_address: string
+  user_agent: string
+}
+```
+
+### **🟡 CONDITIONAL Types (Review before sharing)**
+```typescript
+// ⚠️ Review carefully - may contain sensitive info
+export interface UserDemographics {
+  id: string
+  user_id: string
+  age_range?: string
+  location?: string
+  profession?: string
+  // Could contain sensitive demographic data
+}
+```
+
+## Security Validation Process
+
+### **Step 1: Type Classification**
+Before adding any type to shared package:
+
+1. **Classify the type** using the color system above
+2. **Document the classification** with reasoning
+3. **Get security review** for conditional types
+4. **Reject unsafe types** immediately
+
+### **Step 2: Security Audit Checklist**
+For each shared type, verify:
+
+- [ ] **No admin-specific fields** (roles, permissions, admin IDs)
+- [ ] **No authentication secrets** (tokens, keys, passwords)
+- [ ] **No internal database tables** (admin_users, logs, secrets)
+- [ ] **No sensitive personal data** (SSN, financial info, health data)
+- [ ] **No internal API endpoints** (admin routes, debug endpoints)
+- [ ] **No system internals** (database schemas, server configs)
+
+### **Step 3: Build-Time Validation**
+```bash
+# Verify mobile app can't access admin types
+cd campfire
+npm run build
+# Should complete without errors and no admin types in bundle
+
+# Verify admin app has proper type isolation
+cd campfire-admin
+npm run build
+# Should complete with both shared and admin types
+```
+
+### **Step 4: Runtime Security Checks**
+```typescript
+// Example: Runtime type validation
+function validateUserType(user: unknown): user is User {
+  return (
+    typeof user === 'object' &&
+    user !== null &&
+    typeof (user as any).id === 'string' &&
+    typeof (user as any).email === 'string' &&
+    // Ensure no admin fields are present
+    !('role' in user) &&
+    !('permissions' in user) &&
+    !('admin_id' in user)
+  )
+}
+```
+
+## Repository-Specific Database Access
+
+### **Admin App Database Access**
+- **Full database management** - Complete CRUD operations
+- **Multi-user operations** - Can manage all users in the system
+- **Admin-specific tables** - Access to admin_users, admin_logs, etc.
+- **Analytics tables** - Access to aggregated and reporting data
+- **System configuration** - Can modify system settings
+
+### **Mobile App Database Access**
+- **Single-user operations** - Can only manage current user's data
+- **User-specific tables** - Access to user profile, preferences, responses
+- **RLS-protected access** - All operations must respect Row Level Security
+- **No admin access** - Cannot access admin-specific tables or data
+
+### **Shared Types Database Access**
+- **Read-only schema access** - Only for type generation
+- **No data operations** - Cannot perform CRUD operations
+- **Schema introspection** - Can read table structures for type generation
+- **No migrations** - Cannot create or modify database schema
+
+## Repository-Specific Security Rules
+
+### **Mobile App Security (`campfire/`)**
+```typescript
+// ✅ ALLOWED: Safe shared types
+import { User, Question, ApiResponse } from '@stephenrice1/shared-types'
+
+// ✅ ALLOWED: Mobile-specific extensions
+export interface MobileUser extends User {
+  push_token?: string
+  last_active?: string
+}
+
+// ❌ FORBIDDEN: Admin types (should cause build error)
+import { AdminUser } from '@stephenrice1/shared-types' // Should not exist
+```
+
+### **Admin App Security (`campfire-admin/`)**
+```typescript
+// ✅ ALLOWED: Safe shared types
+import { User, Question, ApiResponse } from '@stephenrice1/shared-types'
+
+// ✅ ALLOWED: Admin-specific types (defined locally)
+export interface AdminUser {
+  id: string
+  user_id: string
+  role: 'super_admin' | 'admin' | 'analyst'
+  permissions: string[]
+  created_at: string
+}
+
+// ❌ FORBIDDEN: Admin types in shared package
+// Admin types must be defined locally, never shared
+```
+
+### **Shared Package Security (`campfire-shared/`)**
+```typescript
+// ✅ ALLOWED: Safe common types
+export interface User {
+  id: string
+  email: string
+  created_at: string
+}
+
+// ❌ FORBIDDEN: Admin types
+export interface AdminUser { ... } // Should never exist here
+
+// ❌ FORBIDDEN: Mobile-specific types
+export interface MobileUser { ... } // Should never exist here
+```
+
+## Security Testing Procedures
+
+### **Automated Security Tests**
+```typescript
+// Test that mobile app can't access admin types
+describe('Mobile App Type Security', () => {
+  it('should not have access to admin types', () => {
+    // This should cause a TypeScript error
+    // @ts-expect-error Admin types should not be available
+    const adminUser: AdminUser = { ... }
+  })
+})
+
+// Test that shared package only exports safe types
+describe('Shared Package Security', () => {
+  it('should only export safe types', () => {
+    const sharedTypes = require('@stephenrice1/shared-types')
+    const exportedKeys = Object.keys(sharedTypes)
+    
+    // Verify no admin types are exported
+    expect(exportedKeys).not.toContain('AdminUser')
+    expect(exportedKeys).not.toContain('AdminDatabase')
+    expect(exportedKeys).not.toContain('AuthToken')
+  })
+})
+```
+
+### **Manual Security Review Process**
+1. **Review all new shared types** before merging
+2. **Check for sensitive information** in type definitions
+3. **Verify no admin fields** in shared types
+4. **Test build isolation** in both repositories
+5. **Document security decisions** for future reference
+
+## Common Security Violations
+
+### **❌ Violation: Admin Types in Shared Package**
+```typescript
+// WRONG: Admin types in shared package
+export interface AdminUser {
+  role: 'admin' | 'super_admin'
+  permissions: string[]
+}
+```
+**Fix**: Move admin types to admin repository only
+
+### **❌ Violation: Sensitive Data in Shared Types**
+```typescript
+// WRONG: Sensitive data in shared types
+export interface User {
+  id: string
+  email: string
+  password_hash: string // ❌ Never share passwords
+  secret_key: string    // ❌ Never share secrets
+}
+```
+**Fix**: Remove sensitive fields from shared types
+
+### **❌ Violation: Internal APIs in Shared Types**
+```typescript
+// WRONG: Internal API endpoints in shared types
+export interface ApiEndpoints {
+  admin: '/admin/users'     // ❌ Internal admin endpoint
+  debug: '/debug/logs'      // ❌ Debug endpoint
+  public: '/api/users'      // ✅ Public endpoint OK
+}
+```
+**Fix**: Only include public API endpoints
+
+## Security Incident Response
+
+### **If Admin Types Leak to Mobile App**
+1. **Immediately remove** the violating types from shared package
+2. **Audit mobile app** for any admin type usage
+3. **Update security tests** to prevent future leaks
+4. **Review process** to identify how leak occurred
+5. **Document incident** and prevention measures
+
+### **If Sensitive Data Found in Shared Types**
+1. **Remove sensitive data** from shared types immediately
+2. **Audit all repositories** for sensitive data usage
+3. **Review documentation** for sensitive information
+4. **Update security guidelines** to prevent recurrence
+5. **Notify security team** if data was exposed
+
+## Best Practices Summary
+
+1. **Never share admin types** with mobile app
+2. **Never include sensitive data** in shared types
+3. **Always audit new types** before sharing
+4. **Use build-time validation** to catch violations
+5. **Document security decisions** for future reference
+6. **Test type isolation** in both repositories
+7. **Keep shared types minimal** - only share what's truly safe
+8. **Use repository-specific extensions** for specialized needs
+
+## Security Checklist
+
+Before adding any type to the shared package:
+
+- [ ] **Type is classified as SAFE** (green)
+- [ ] **No admin-specific fields** present
+- [ ] **No sensitive data** included
+- [ ] **No internal APIs** referenced
+- [ ] **Security review completed** for conditional types
+- [ ] **Build tests pass** in both repositories
+- [ ] **Documentation updated** with security notes
+- [ ] **Type isolation verified** through testing
